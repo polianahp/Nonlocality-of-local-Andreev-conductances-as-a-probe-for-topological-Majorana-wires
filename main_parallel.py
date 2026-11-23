@@ -456,7 +456,7 @@ def _resolve_gap_threshold_factor(v0: float, cfg_val: Any) -> float:
 
 
 # =============================================================================
-# MAIN PIPELINE EXECUTION
+# MAIN EXECUTION
 # =============================================================================
 
 if __name__ == "__main__":
@@ -601,12 +601,10 @@ if __name__ == "__main__":
                 "to populate L_SI/R_SI with the closed-wire topological Pfaffian invariant."
             )
         ds_s2 = xr.combine_by_coords(s2_slices)
+        import tgp.two
+
         tgp2_cfg = config.protocol.tgp.stage2
-        bias_vals = ds_s2.coords["bias"].values
         leading_dims = ("cutter_pair_index", "zeeman_field", "chemical_potential", "temperature")
-        leading_shape = tuple(ds_s2.sizes[d] for d in leading_dims)
-        g_rl_2d = ds_s2["g_rl"].transpose(*leading_dims, "bias").values.reshape(-1, len(bias_vals))
-        g_lr_2d = ds_s2["g_lr"].transpose(*leading_dims, "bias").values.reshape(-1, len(bias_vals))
         upper_th = (
             float("inf")
             if tgp2_cfg.upper_conductance_threshold is None
@@ -614,25 +612,30 @@ if __name__ == "__main__":
         )
         gap_factor = _resolve_gap_threshold_factor(state.V0, tgp2_cfg.gap_threshold_factor)
         noise_th = float(tgp2_cfg.noise_threshold)
-        gap_rl_flat, _, _ = hp.extract_nonlocal_gap(
-            bias=bias_vals,
-            g_nonlocal=g_rl_2d,
+        median_sz = tgp2_cfg.median_size
+        gauss_sig = tgp2_cfg.gauss_sigma
+        if isinstance(gauss_sig, (list, tuple)):
+            gauss_sig = tuple(float(s) for s in gauss_sig)
+        else:
+            gauss_sig = (float(gauss_sig), float(gauss_sig))
+
+        # Call Microsoft tgp.two.extract_gap directly (2D [bias, B] median filter + 2D slice-max threshold)
+        ds_for_gap = ds_s2.rename({"zeeman_field": "B", "chemical_potential": "V"})
+        ds_gap_l, ds_gap_r = tgp.two.extract_gap(
+            ds_for_gap.rename({"bias": "left_bias"}),
+            ds_for_gap.rename({"bias": "right_bias"}),
+            median_size=median_sz,
+            gauss_sigma=gauss_sig,
             gap_threshold_factor=gap_factor,
             upper_conductance_threshold=upper_th,
             noise_threshold=noise_th,
         )
-        gap_lr_flat, _, _ = hp.extract_nonlocal_gap(
-            bias=bias_vals,
-            g_nonlocal=g_lr_2d,
-            gap_threshold_factor=gap_factor,
-            upper_conductance_threshold=upper_th,
-            noise_threshold=noise_th,
-        )
-        gap_rl_arr = gap_rl_flat.reshape(leading_shape)
-        gap_lr_arr = gap_lr_flat.reshape(leading_shape)
+        gap_rl_arr = ds_gap_l["gap"].transpose("cutter_pair_index", "B", "V", "temperature").values
+        gap_lr_arr = ds_gap_r["gap"].transpose("cutter_pair_index", "B", "V", "temperature").values
         gap_attrs = {
             "gap_threshold_factor": gap_factor,
             "noise_threshold": noise_th,
+            "median_size": median_sz,
             "V0_meV": float(state.V0),
         }
         ds_s2["gap_rl"] = (leading_dims, gap_rl_arr, gap_attrs)

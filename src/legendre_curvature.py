@@ -12,18 +12,24 @@ import os
 import multiprocessing as mp
 from functools import partial
 import numpy as np
+from omegaconf import OmegaConf
 
+from src.config import PathConfigs
 import src.helpers as hp
 
 
-# Boltzmann constant in meV / mK:
-# k_B = 8.617333262145e-5 eV / K = (8.617333262145e-5 * 1e3 meV) / (1e3 mK) = 8.617333262145e-5 meV / mK
-KB_MEV_PER_MK = 8.617333262145e-5
+# Canonical Boltzmann constant in meV / mK loaded from physical_constants.yaml
+_CONSTANTS_FILE = PathConfigs.PARAMETERS / "Defaults" / "physical_constants.yaml"
+if not _CONSTANTS_FILE.exists():
+    raise FileNotFoundError(f"Canonical physical constants file not found: {_CONSTANTS_FILE}")
+KB_MEV_PER_MK: float = float(OmegaConf.load(_CONSTANTS_FILE).k_B)
 
 
 def get_double_exponential_quadrature(
     T_mK: float,
-    n_nodes: int = 115
+    n_nodes: int = 115,
+    t_max: float = 1.75,
+    k_B: Optional[float] = None,
 ) -> Dict[str, Any]:
     r"""
     Computes Double-Exponential (Tanh-Sinh variant on (-inf, +inf)) quadrature
@@ -36,23 +42,26 @@ def get_double_exponential_quadrature(
     decay ~ exp(-beta |E|). While the algebraic mapping u = tanh(beta E / 2)
     leaves logarithmic branch singularities at u = +-1, the double-exponential
     coordinate transformation:
-        E(t) = (2 / beta) * sinh(pi / 2 * sinh(t)),   t in (-inf, +inf)
-    forces the integrand and all its derivatives to vanish double-exponentially
-    at |t| -> inf. By the Euler-Maclaurin formula, the equispaced trapezoidal rule
-    in t converges with exponential rate O(exp(-2 pi d / h)) = O(exp(-C * N)):
-        - N = 35 nodes: relative error ~ 2e-4  (0.02%)
-        - N = 55 nodes: relative error ~ 9e-8  (0.00001%)
-        - N = 75 nodes: relative error ~ 3e-11
-        - N = 95 nodes: relative error ~ 1e-13
-        - N = 115 nodes: relative error ~ 4e-15 to 1e-16 (machine precision)
+        E(t) = (2 / beta) * sinh(pi / 2 * sinh(t)),   t in (-t_max, +t_max)
+    causes the thermal kernel sech^2(beta E / 2) = sech^2(sinh(pi/2 * sinh(t)))
+    to decay triple-exponentially (~ 4 exp(-2 sinh(pi/2 * sinh(t)))) at |t| -> inf.
+    By the Euler-Maclaurin formula, the equispaced trapezoidal rule in t converges
+    with exponential rate O(exp(-2 pi d / h)) = O(exp(-C * N)):
+        - At t_max = 1.75, 2 * sinh(pi/2 * sinh(1.75)) ~ 80.5 => sech^2 ~ 1e-35
+          (|E_max| ~ 0.21 meV at 30 mK, ~ 0.28 meV at 40 mK), avoiding wasted
+          exact-zero tail nodes.
 
     Parameters
     ----------
     T_mK : float
         Electronic temperature in millikelvin (mK). Must be strictly positive.
     n_nodes : int, default 115
-        Number of quadrature nodes (must be odd, e.g. 75, 95, 115).
-        115 nodes delivers bit-for-bit machine precision in IEEE-754 double precision.
+        Number of quadrature nodes (must be odd, e.g. 55, 75, 95, 115).
+    t_max : float, default 1.75
+        Truncation limit in the transformed variable t. Must be strictly positive.
+    k_B : float, optional
+        Boltzmann constant in meV / mK. Defaults to KB_MEV_PER_MK from
+        physical_constants.yaml.
 
     Returns
     -------
@@ -64,16 +73,18 @@ def get_double_exponential_quadrature(
     N = int(n_nodes)
     if N < 5:
         raise ValueError(f"n_nodes must be at least 5, got {N}")
+    if t_max <= 0:
+        raise ValueError(f"t_max must be strictly positive, got {t_max}")
     if N % 2 == 0:
         N += 1  # Force odd for exact zero-energy centering
 
-    kBT = KB_MEV_PER_MK * float(T_mK)  # in meV
-    beta = 1.0 / kBT                   # in meV^-1
+    kb_val = KB_MEV_PER_MK if k_B is None else float(k_B)
+    kBT = kb_val * float(T_mK)  # in meV
+    beta = 1.0 / kBT            # in meV^-1
 
-    # In double precision, the double-exponential weight cutoff occurs when
-    # (pi / 2) * sinh(t_max) ~ 37 (since exp(-37) ~ 1e-16)
-    # sinh(t_max) ~ 37 * 2 / pi ~ 23.55 => t_max ~ asinh(23.55) ~ 3.85
-    t_max = 3.85
+    # Triple-exponential decay sech^2(sinh(pi/2 * sinh(t))) drops below float64
+    # machine epsilon (~1e-16) well before 2 * sinh(pi/2 * sinh(t_max)) ~ 80.5 (t_max = 1.75)
+    t_max = float(t_max)
     half_N = N // 2
     h = (2.0 * t_max) / (N - 1)
     k_indices = np.arange(-half_N, half_N + 1)
@@ -109,6 +120,7 @@ def get_double_exponential_quadrature(
         'weights_2w': w_2w,
         'weights_3w': w_3w,
         't_nodes': t,
+        't_max': float(t_max),
         'h_step': float(h),
         'T_mK': float(T_mK),
         'kBT': float(kBT),
@@ -120,7 +132,8 @@ def get_double_exponential_quadrature(
 
 def get_tanh_legendre_quadrature(
     T_mK: float,
-    n_nodes: int = 16
+    n_nodes: int = 16,
+    k_B: Optional[float] = None,
 ) -> Dict[str, Any]:
     """
     Computes tanh-mapped Gauss-Legendre quadrature nodes and weights for the
@@ -133,6 +146,9 @@ def get_tanh_legendre_quadrature(
     n_nodes : int, default 16
         Number of Gauss-Legendre quadrature nodes on u in (-1, +1).
         Typically 12 to 24 nodes are sufficient for < 1% relative error.
+    k_B : float, optional
+        Boltzmann constant in meV / mK. Defaults to KB_MEV_PER_MK from
+        physical_constants.yaml.
 
     Returns
     -------
@@ -155,8 +171,9 @@ def get_tanh_legendre_quadrature(
     if n_nodes < 4:
         raise ValueError(f"n_nodes must be at least 4, got {n_nodes}")
 
-    kBT = KB_MEV_PER_MK * float(T_mK)  # in meV
-    beta = 1.0 / kBT                   # in meV^-1
+    kb_val = KB_MEV_PER_MK if k_B is None else float(k_B)
+    kBT = kb_val * float(T_mK)  # in meV
+    beta = 1.0 / kBT            # in meV^-1
 
     # Standard Gauss-Legendre nodes and weights on [-1, +1]
     u, w = np.polynomial.legendre.leggauss(int(n_nodes))
@@ -242,13 +259,22 @@ def compute_harmonics_single_system(
     }
 
 
-def get_tanh_legendre_Curvature_nodes(T_mK: float, n_nodes: int = 16):
+def get_tanh_legendre_Curvature_nodes(
+    T_mK: float,
+    n_nodes: int = 16,
+    k_B: Optional[float] = None,
+):
     """Convenience alias returning (energies, w_1w, w_2w, w_3w)."""
-    q = get_tanh_legendre_quadrature(T_mK=T_mK, n_nodes=n_nodes)
+    q = get_tanh_legendre_quadrature(T_mK=T_mK, n_nodes=n_nodes, k_B=k_B)
     return q['energies'], q['weights_1w'], q['weights_2w'], q['weights_3w']
 
 
-def get_double_exponential_nodes(T_mK: float, n_nodes: int = 115):
+def get_double_exponential_nodes(
+    T_mK: float,
+    n_nodes: int = 115,
+    t_max: float = 1.75,
+    k_B: Optional[float] = None,
+):
     """Convenience alias returning (energies, w_1w, w_2w, w_3w)."""
-    q = get_double_exponential_quadrature(T_mK=T_mK, n_nodes=n_nodes)
+    q = get_double_exponential_quadrature(T_mK=T_mK, n_nodes=n_nodes, t_max=t_max, k_B=k_B)
     return q['energies'], q['weights_1w'], q['weights_2w'], q['weights_3w']

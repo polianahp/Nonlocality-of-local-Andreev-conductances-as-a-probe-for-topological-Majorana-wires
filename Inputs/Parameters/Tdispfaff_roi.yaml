@@ -26,7 +26,7 @@ simulation:
     calibrate_cutters: True
 
   resolution:
-    default: "resolution/resolution_default.yaml"
+    default: "resolution/resolution_V0_1_2.yaml"
     mu_min: 1.5
     mu_max: 3.5
     Vz_min: 0.4
@@ -44,9 +44,9 @@ calculation_includes:
 
 protocol:
   #default: "protocol/protocol_default.yaml"
-  #protocal has tgp as a sub section since simular parameters are used 
+  #protocal has tgp as a sub section since similar parameters are used 
 
-  correlation_threshold: 0.8
+  correlation_threshold: 0.9
 
   tgp:
     default: "protocol/tgp_default.yaml"

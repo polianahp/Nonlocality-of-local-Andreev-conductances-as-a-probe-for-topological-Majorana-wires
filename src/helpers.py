@@ -111,6 +111,7 @@ def get_thermal_quadrature_nodes(
     n_nodes: int = 10,
     bias_meV: float = 0.0,
     k_B: float = None,
+    window_kT: float = 10.0,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Computes Gauss-Legendre quadrature nodes and weights incorporating the
@@ -123,7 +124,7 @@ def get_thermal_quadrature_nodes(
 
     where:
         - eV = bias_meV (the bias energy offset in meV)
-        - W = 10 * k_B * T (thermal window cut-off, in meV)
+        - W = window_kT * k_B * T (thermal window cut-off, in meV)
         - Delta E_j are bipolar Gauss-Legendre nodes in [-W, +W]
         - E_j = bias_meV + Delta E_j (quadrature energy points centered at bias)
         - w_j are integration weights incorporating -df/d(Delta E)
@@ -132,6 +133,8 @@ def get_thermal_quadrature_nodes(
     - T_mK: Electronic temperature in mK.
     - n_nodes: Total number of quadrature points (default 10, i.e. 5 positive and 5 negative offsets).
     - bias_meV: Bias voltage / energy offset in meV (default 0.0 for zero bias).
+    - k_B: Boltzmann constant in meV/mK (required when T_mK > 0).
+    - window_kT: Symmetric thermal integration half-width in units of k_B * T (default 10.0).
 
     Returns:
     - energies: 1D array of energy evaluation points in meV, centered around bias_meV.
@@ -141,9 +144,11 @@ def get_thermal_quadrature_nodes(
         return np.array([bias_meV]), np.array([1.0])
     if k_B is None:
         raise ValueError("k_B must be provided explicitly from physical_constants.yaml")
+    if window_kT <= 0.0:
+        raise ValueError(f"window_kT must be strictly positive, got {window_kT}")
 
     T_meV = float(k_B) * float(T_mK)
-    W_meV = 10.0 * T_meV  # Upper integration limit at 10 k_B T
+    W_meV = float(window_kT) * T_meV
     
     # We use n_pos = max(1, n_nodes // 2) positive nodes mapped from [0, W_meV]
     n_pos = max(1, n_nodes // 2)
@@ -153,8 +158,8 @@ def get_thermal_quadrature_nodes(
     # Numerically stable Fermi derivative: -df/dE = beta / (4 * cosh^2(beta * Delta_E / 2))
     beta = 1.0 / T_meV
     u = 0.5 * beta * pos_offsets
-    u_clipped = np.clip(u, -50.0, 50.0)
-    sech = 2.0 / (np.exp(u_clipped) + np.exp(-u_clipped))
+    u_clipped = np.clip(u, -350.0, 350.0)
+    sech = 1.0 / np.cosh(u_clipped)
     dfdE = 0.25 * beta * (sech ** 2)
     
     # Each node (+Delta_E and -Delta_E) gets half the folded weight
@@ -1734,21 +1739,35 @@ def calc_invariant_metric(f1, f2):
     
 
 
+def normalize_by_symmetric(arr: np.ndarray, idx_sym: int, norm_floor: float = 1e-12) -> np.ndarray:
+    """Normalize conductance curves along the last axis by their value at the symmetric cutter point."""
+    arr = np.asarray(arr, dtype=float)
+    sym_val = arr[..., idx_sym : idx_sym + 1]
+    safe_sym = np.where(np.abs(sym_val) > norm_floor, sym_val, 1.0)
+    out = arr / safe_sym
+    out = np.where(np.abs(sym_val) > norm_floor, out, 0.0)
+    return out
+
+
 def calc_correlation(f1, f2, barrier_arr):
+    """
+    Compute uncentered cosine similarity between two conductance sweep curves.
+    Callers should normalize inputs via `normalize_by_symmetric` prior to calling.
+    """
     if barrier_arr is None:
         raise ValueError("barrier_arr must be provided to calc_correlation.")
+
+    f1 = np.asarray(f1, dtype=float)
+    f2 = np.asarray(f2, dtype=float)
 
     if hasattr(barrier_arr, '__len__') and len(barrier_arr) == len(f1):
         pos_mask = np.asarray(barrier_arr) >= 0.0
         if np.any(pos_mask):
-            f1 = np.asarray(f1)[pos_mask]
-            f2 = np.asarray(f2)[pos_mask]
+            f1 = f1[pos_mask]
+            f2 = f2[pos_mask]
 
     if len(f1) == 0 or len(f2) == 0:
         return 0.0
-
-    f1 = np.asarray(f1) / (f1[0] if f1[0] != 0 else 1.0)
-    f2 = np.asarray(f2) / (f2[0] if f2[0] != 0 else 1.0)
 
     norm_f1 = np.linalg.norm(f1)
     norm_f2 = np.linalg.norm(f2)
@@ -2524,109 +2543,6 @@ def antisymmetric_nonlocal_part(conductance: np.ndarray) -> np.ndarray:
     Formula: G_antisym(V) = [G(V) - G(-V)] / 2
     """
     return (conductance - conductance[..., ::-1]) / 2.0
-
-
-def extract_nonlocal_gap(
-    bias: np.ndarray,
-    g_nonlocal: np.ndarray,
-    median_size: int = 2,
-    gauss_sigma: float = 0.0,
-    gap_threshold_factor: float = 0.05,
-    upper_conductance_threshold: float = float('inf'),
-    noise_threshold: float = 0.0,
-    max_gap_mode: str = "max_bias",
-    global_threshold: bool = False
-):
-    """
-    Extracts the topological excitation gap Delta_ex from nonlocal conductance
-    using anti-symmetrization and dynamic thresholding.
-    
-    Parameters:
-        bias: 1D array of bias voltages/energies (must be symmetric around 0).
-        g_nonlocal: 2D array [N_params, N_bias] of nonlocal conductance (or 1D array [N_bias]).
-        median_size: Size of median pre-filter (eliminates outliers/spikes).
-        gauss_sigma: Standard deviation for Gaussian smoothing.
-        gap_threshold_factor: Fraction of peak conductance to define gap edge (default: 0.05).
-        upper_conductance_threshold: Ceiling for peak conductance scaling.
-        noise_threshold: Absolute noise floor threshold.
-        max_gap_mode: "max_bias" returns V_max if gapless/fully-gapped beyond grid, "nan" returns np.nan.
-        
-    Returns:
-        gap_values: 1D array of extracted topological gap Delta_ex for each trace (or scalar if input is 1D).
-        filtered_antisym: 2D array (or 1D) of the smoothed anti-symmetric conductance.
-        binary_mask: 2D boolean array (or 1D) showing above-gap regions.
-    """
-    import scipy.ndimage
-    
-    # Median Filter (if median_size > 1)
-    if median_size > 1:
-        if g_nonlocal.ndim == 2:
-            g_med = scipy.ndimage.median_filter(g_nonlocal, size=(1, median_size))
-        else:
-            g_med = scipy.ndimage.median_filter(g_nonlocal, size=median_size)
-    else:
-        g_med = g_nonlocal.copy()
-        
-    # Anti-symmetrize along bias axis
-    g_antisym = antisymmetric_nonlocal_part(g_med)
-    
-    # Gaussian smoothing along bias axis
-    if gauss_sigma > 0:
-        if g_antisym.ndim == 2:
-            g_filt = scipy.ndimage.gaussian_filter(g_antisym, sigma=(0, gauss_sigma))
-        else:
-            g_filt = scipy.ndimage.gaussian_filter(g_antisym, sigma=gauss_sigma)
-    else:
-        g_filt = g_antisym.copy()
-        
-    # Dynamic threshold/binary masking
-    izero = np.argmin(np.abs(bias))
-    n_params = g_filt.shape[0] if g_filt.ndim == 2 else 1
-    g_2d = g_filt if g_filt.ndim == 2 else g_filt[None, :]
-    
-    if global_threshold:
-        # Re-implemented from Microsoft's azure-quantum-tgp (tgp/two.py: set_gap_threshold)
-        # Calculates threshold as gap_threshold_factor * min(max_val, upper_conductance_threshold)
-        global_max = np.max(np.abs(g_2d))
-        effective_max = min(global_max, upper_conductance_threshold)
-        global_thresh = max(gap_threshold_factor * effective_max, noise_threshold)
-        
-    gap_values = np.zeros(n_params)
-    binary_mask = np.zeros_like(g_2d, dtype=bool)
-    
-    for idx in range(n_params):
-        trace = g_2d[idx]
-        if global_threshold:
-            thresh = global_thresh
-        else:
-            # Re-implemented from Microsoft's azure-quantum-tgp (tgp/two.py: determine_gap)
-            local_max = np.max(np.abs(trace))
-            effective_max = min(local_max, upper_conductance_threshold)
-            thresh = max(gap_threshold_factor * effective_max, noise_threshold)
-        
-        mask = np.abs(trace) > thresh
-        binary_mask[idx] = mask
-        
-        # Extract gap from positive bias side (from izero to end)
-        pos_bias = bias[izero:]
-        pos_mask = mask[izero:]
-        
-        above_gap_indices = np.where(pos_mask)[0]
-        if len(above_gap_indices) == 0:
-            gap_values[idx] = pos_bias[-1] if max_gap_mode == "max_bias" else np.nan
-        else:
-            first_idx = above_gap_indices[0]
-            found_gap = pos_bias[first_idx]
-            if first_idx == len(pos_bias) - 1:
-                gap_values[idx] = pos_bias[-1] if max_gap_mode == "max_bias" else np.nan
-            else:
-                correction = (pos_bias[first_idx + 1] - pos_bias[first_idx]) / 2
-                gap_values[idx] = found_gap + correction
-                
-    if g_nonlocal.ndim == 1:
-        return gap_values[0], g_filt, binary_mask[0]
-    return gap_values, g_filt, binary_mask
-
 
 
 def nanmin_gap_combination(gap_LR: np.ndarray, gap_RL: np.ndarray) -> np.ndarray:

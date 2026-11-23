@@ -1,0 +1,7 @@
+# Disorder-dependent resolution default for V0 = 1.2 meV
+# Grounded in Disorder_Realizations/V0_1_2 & Archive/Tdispfaff5_exact.yaml (225 x 70 = 15,750 px)
+
+default: "resolution/resolution_default.yaml"
+
+mu_min: 0.0
+mu_max: 4.5

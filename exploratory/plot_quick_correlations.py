@@ -12,15 +12,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 import src.helpers as hp
-
-
-def normalize_by_symmetric(arr: np.ndarray, idx_sym: int, norm_floor: float = 1e-12) -> np.ndarray:
-    """Normalize conductance curves along the last axis by their value at the symmetric cutter point."""
-    sym_val = arr[..., idx_sym : idx_sym + 1]
-    safe_sym = np.where(np.abs(sym_val) > norm_floor, sym_val, 1.0)
-    out = arr / safe_sym
-    out = np.where(np.abs(sym_val) > norm_floor, out, 0.0)
-    return out
+from src.helpers import normalize_by_symmetric
 
 
 def compute_calc_correlation_map(g_ll: np.ndarray, g_rr: np.ndarray, barrier_axis: np.ndarray) -> np.ndarray:

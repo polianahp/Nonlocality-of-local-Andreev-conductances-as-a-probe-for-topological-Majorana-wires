@@ -2019,8 +2019,13 @@ def process_data_dir(data_dir):
             br_r = np.load(br_r_path)
 
             N_pts = len(bl_l)
-            corr_L = np.array([hp.calc_correlation(bl_l[i], bl_r[i], b_arr) for i in range(N_pts)])
-            corr_R = np.array([hp.calc_correlation(br_l[i], br_r[i], b_arr) for i in range(N_pts)])
+            idx_sym = int(np.argmin(np.abs(b_arr)))
+            bl_l_norm = hp.normalize_by_symmetric(bl_l, idx_sym)
+            bl_r_norm = hp.normalize_by_symmetric(bl_r, idx_sym)
+            br_l_norm = hp.normalize_by_symmetric(br_l, idx_sym)
+            br_r_norm = hp.normalize_by_symmetric(br_r, idx_sym)
+            corr_L = np.array([hp.calc_correlation(bl_l_norm[i], bl_r_norm[i], b_arr) for i in range(N_pts)])
+            corr_R = np.array([hp.calc_correlation(br_l_norm[i], br_r_norm[i], b_arr) for i in range(N_pts)])
             np.save(corr_L_file, corr_L)
             np.save(corr_R_file, corr_R)
 

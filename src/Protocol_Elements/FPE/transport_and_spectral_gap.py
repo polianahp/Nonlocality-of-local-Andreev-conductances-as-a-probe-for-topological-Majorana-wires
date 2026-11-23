@@ -49,8 +49,7 @@ def extract_nonlocal_transport_gap_maps(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     r"""Compute memoized open-system nonlocal conductance transport gap maps `(gap_l_3d, gap_r_3d, gap_min_2d)`.
 
-    Matches Microsoft `tgp.two.determine_gap` (`Aghaee 2023`, App. D.2, Eq. D2) and
-    `helpers.extract_nonlocal_gap(..., global_threshold=True)`:
+    Matches Microsoft `tgp.two.extract_gap` / `tgp.two.determine_gap` (`Aghaee 2023`, App. D.2, Eq. D2):
     1. Evaluates thermally broadened nonlocal conductances $G_{RL}(V, T), G_{LR}(V, T)$ by default
        (`use_thermal_broadened=True`, reducing to $T=0$ when `cache.temperature_mK == 0`).
     2. Applies optional 2D `(Vz, bias)` median filter (`median_size=2`) prior to antisymmetrization.
@@ -83,7 +82,7 @@ def extract_nonlocal_transport_gap_maps(
         bias = cache.bias_grid
         mid = int(np.argmin(np.abs(bias)))
         pos_bias = bias[mid:]  # shape (N_pos=49,), starting at 0.0 meV
-        # Midpoint lookup matching tgp.two.extract_gap_from_trace & helpers.extract_nonlocal_gap
+        # Midpoint lookup matching tgp.two.extract_gap_from_trace
         pos_midpoints = pos_bias.copy()
         pos_midpoints[:-1] = pos_bias[:-1] + 0.5 * np.diff(pos_bias)
 

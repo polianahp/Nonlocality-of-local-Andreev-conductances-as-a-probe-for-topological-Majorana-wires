@@ -1,14 +1,14 @@
 #!/bin/bash
 
-#SBATCH -J cal_mt_V0_1_2_00         # Job Name
-#SBATCH -N 1                        # Number of nodes (single node parallel pool)
-#SBATCH -n 1                        # Number of tasks
-#SBATCH -c 256                      # Cores per task (256 cores on Harpers Ferry AMD EPYC node)
-#SBATCH -t 04:00:00                 # Time limit (4 hours; ~2.2-2.5 hr expected on 255 workers)
-#SBATCH -p day_3gb                  # Partition (day_3gb: 1 day limit, 3GB RAM/core)
-#SBATCH -o cal_mt_V0_1_2_00_%j.out  # Standard output log
-#SBATCH -e cal_mt_V0_1_2_00_%j.err  # Standard error log
-#SBATCH --mail-type=END,FAIL        # Email notifications
+#SBATCH -J cal_mt_V0_1_2_00           # Job Name
+#SBATCH -N 1                            # Number of nodes (single node parallel pool)
+#SBATCH -n 1                            # Number of tasks
+#SBATCH -c 256                          # Cores per task (256 cores on Harpers Ferry AMD EPYC node)
+#SBATCH -t 06:00:00                     # Time limit (6 hours; ~1.3-1.6 hr expected on 255 workers)
+#SBATCH -p day_3gb                      # Partition (day_3gb: 1 day limit, 3GB RAM/core)
+#SBATCH -o cal_mt_V0_1_2_00_%j.out      # Standard output log
+#SBATCH -e cal_mt_V0_1_2_00_%j.err      # Standard error log
+#SBATCH --mail-type=END,FAIL            # Email notifications
 #SBATCH --mail-user=nos00002@mix.wvu.edu
 
 # ==============================================================================
@@ -24,11 +24,13 @@ fi
 
 conda activate kwant_fresh
 
-# Navigate to project root in scratch space
+# Navigate to project root in scratch space (or submit dir fallback)
 if [ -d "$SCRATCH/nonlocalcond" ]; then
     cd "$SCRATCH/nonlocalcond"
 elif [ -d "$SCRATCH/NonlocalProtocol" ]; then
     cd "$SCRATCH/NonlocalProtocol"
+elif [ -n "$SLURM_SUBMIT_DIR" ] && [ -f "$SLURM_SUBMIT_DIR/main_parallel.py" ]; then
+    cd "$SLURM_SUBMIT_DIR"
 else
     echo "Warning: SCRATCH path not found, staying in $(pwd)"
 fi
@@ -46,12 +48,12 @@ CONFIG_REL="Calibrated_Realizations/Multi_Temp/V0_1_2/disorder_realization_0.yam
 OUT_REL="Outputs/Data/Calibrated_Realizations/Multi_Temp/V0_1_2/disorder_realization_0/"
 
 echo "=================================================================="
-echo " Starting Multi-Temp Test: V0 = 1.2 meV, Realization 0"
+echo " Starting Multi-Temp Production: V0 = 1.2 meV, Realization 0"
 echo " Node: $(hostname)"
 echo " Start Time: $(date)"
 echo " Cores Allocated: $SLURM_CPUS_PER_TASK"
 echo " Configuration: Inputs/Parameters/${CONFIG_REL}"
-echo " Temperatures: [0, 10, 20, 30, 40] mK | Baseline: highest G_n"
+echo " Temperatures: [0, 10, 40] mK | Baseline: highest G_n"
 echo " Grid: 15,750 Points (mu: 0.0-4.5 meV, Vz: 0.0-1.4 meV)"
 echo " Destination: ${OUT_REL}"
 echo "=================================================================="

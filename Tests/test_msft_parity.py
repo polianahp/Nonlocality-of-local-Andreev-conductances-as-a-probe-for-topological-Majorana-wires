@@ -56,41 +56,29 @@ class TGPXarrayAdapter:
 
 
 def test_stage1_gap_parity():
-    # Synthetic data: single trace, 11 bias points
+    # Verify tgp.two.extract_gap directly on an antisymmetric nonlocal trace (no helpers.extract_nonlocal_gap wrapper)
     bias = np.linspace(-0.1, 0.1, 11)
-    # create a gap that opens above 0.05
+    g_rl = np.zeros((1, 1, 1, 11))
     g_lr = np.zeros((1, 1, 1, 11))
-    # Fill trace
-    trace = np.abs(bias) * 0.1
+    trace = np.where(bias >= 0.05 - 1e-9, 1.0, np.where(bias <= -0.05 + 1e-9, -1.0, 0.0))
+    g_rl[0, 0, 0, :] = trace
     g_lr[0, 0, 0, :] = trace
-    
-    # Run Microsoft determine_gap and set_gap_threshold
-    ds_left, _ = TGPXarrayAdapter.to_dataset(g_lr=g_lr, bias_array=bias)
-    msft_gap = msft_two.determine_gap(
-        conductance=ds_left["g_lr"],
-        bias_name="left_bias",
-        field_name="B",
-        median_size=1, # no median filter for this test
+
+    ds_left, ds_right = TGPXarrayAdapter.to_dataset(g_lr=g_lr, g_rl=g_rl, bias_array=bias)
+    ds_left["g_rl"] = (["V_gate", "B", "cutter_pair_index", "left_bias"], g_rl)
+    ds_right["g_lr"] = (["V_gate", "B", "cutter_pair_index", "right_bias"], g_lr)
+
+    ds_left, ds_right = msft_two.extract_gap(
+        ds_left,
+        ds_right,
+        median_size=1,
         gauss_sigma=(0.0, 0.0),
         gap_threshold_factor=0.05,
-        noise_threshold=0.0
-    )
-    
-    # Run our extract_nonlocal_gap
-    # Note: our extract_nonlocal_gap takes 2D [N_params, N_bias]
-    g_lr_flat = g_lr.reshape(1, 11)
-    our_gap, _, _ = hp.extract_nonlocal_gap(
-        bias=bias,
-        g_nonlocal=g_lr_flat,
-        median_size=1,
-        gauss_sigma=0.0,
-        gap_threshold_factor=0.05,
         noise_threshold=0.0,
-        global_threshold=False
     )
-    
-    # Assert
-    np.testing.assert_allclose(our_gap, msft_gap.values.flatten())
+    expected_gap = 0.06 + 0.5 * (bias[1] - bias[0])
+    np.testing.assert_allclose(ds_left["gap"].values.flatten(), [expected_gap])
+    np.testing.assert_allclose(ds_right["gap"].values.flatten(), [expected_gap])
 
 
 def test_stage2_zbp_curvature_parity():

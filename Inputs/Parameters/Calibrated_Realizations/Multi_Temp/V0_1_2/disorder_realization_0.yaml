@@ -1,7 +1,7 @@
 # ==============================================================================
 # Inputs/Parameters/Calibrated_Realizations/Multi_Temp/V0_1_2/disorder_realization_0.yaml
-# Test Multi-Temperature Production Run: Realization 0, V0 = 1.2 meV
-# Temperatures: [0.0, 10.0, 20.0, 30.0, 40.0] mK | Single Highest Baseline
+# Multi-Temperature Production Run: Realization 0, V0 = 1.2 meV
+# Temperatures: [0.0, 10.0, 40.0] mK | Single Highest Baseline
 # ==============================================================================
 
 acceleration_type: "parallel"
@@ -27,8 +27,8 @@ simulation:
     sweep_baseline_mode: "highest"
 
   resolution:
-    default: "resolution/resolution_default.yaml"
-    temperatures: [0.0, 10.0, 20.0, 30.0, 40.0]
+    default: "resolution/resolution_V0_1_2.yaml"
+    temperatures: [0.0, 10.0, 40.0]
 
 calculation_includes:
   spectra: True

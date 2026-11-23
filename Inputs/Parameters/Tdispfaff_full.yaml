@@ -26,7 +26,7 @@ simulation:
     calibrate_cutters: True
 
   resolution:
-    default: "resolution/resolution_default.yaml"
+    default: "resolution/resolution_V0_1_2.yaml"
 
 calculation_includes:
   spectra: True

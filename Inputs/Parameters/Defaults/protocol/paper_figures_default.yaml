@@ -1,0 +1,92 @@
+# =============================================================================
+# Microsoft Azure Quantum TGP — Paper Figures Default Config (protocol.tgp)
+# Replicates the EXACT parameters (both explicit and silent defaults) used in:
+#   azure-quantum-tgp/notebooks/paper_figures.py (`analyze_two`)
+#   azure-quantum-tgp/notebooks/paper-figures.ipynb (Aghaee et al., PRB 2023,
+#   including simulated_DLG_epsilon_R1 and experimental Devices A–F)
+#   azure-quantum-tgp/tgp/one.py & azure-quantum-tgp/tgp/two.py
+#
+# Usage in any simulation YAML:
+#   protocol:
+#     tgp:
+#       default: "protocol/paper_figures_default.yaml"
+# =============================================================================
+
+# --- Stage 1: Zero-Bias Harmonics & Gapless Identification (tgp/one.py) ---
+stage1:
+  # Simulation Settings (NonlocalProtocol main_parallel.py)
+  num_cutters: 21
+  gn_min: 0.01
+  gn_max: 0.85
+  num_mu_calib_points: 61
+  pairing_seed: 42
+  quadrature_method: "legendre"
+  quadrature_nodes: 16
+
+  # Noise-Floor Detection (tgp.one.set_2w_th — silent defaults in paper-figures.ipynb)
+  n_tiles: 100                 # Silent default in tgp/one.py:76
+  percentile: 33               # Silent default in tgp/one.py:77 (note: auto_extract_threshold_2w uses 10)
+  th_2w: null                  # Auto-extracted via tiled noise quantiles when null
+  B_max: null                  # No pre-selected trivial B window
+  V_max: null                  # No pre-selected trivial V window
+
+  # Gapless & Gap-Closing Thresholds (paper-figures.ipynb cell 79 simulated_DLG_epsilon_R1)
+  # Note: Experimental devices in paper-figures.ipynb use th_2w_p: 0.70, th_3w: 3.0e6, th_3w_tat: 0.70.
+  th_2w_p: 0.50                # Fraction of cutter pairs exceeding 2w noise floor (simulated figures)
+  gapped_method: "structure"   # Silent default in tgp/one.py:139 (1 - L_gapped * R_gapped)
+  th_3w: 1.0e3                 # Curvature threshold (simulated figures; 3.0e6 for experimental devices)
+  th_3w_tat: 0.70              # Fraction of cutter pairs independently detecting 3w ZBP
+  zbp_cutter_fraction_th: 0.70 # Cutter consensus threshold matching th_3w_tat
+
+  # Stage 1 OPTICS Clustering (tgp.one.set_clusters — silent defaults in tgp/one.py:246-249)
+  optics_min_samples: 3
+  optics_xi: 0.1
+  optics_min_cluster_size: 0.01
+  optics_max_eps: 10.0
+
+  # ROI1 Bounding Box Margin (yield_analysis.py:27-28)
+  roi1_pct_box: 10
+  roi1_min_margin_box: [0.003, 0.2]
+
+# --- Stage 2: Finite-Bias Transport Spectroscopy & Clustering (tgp/two.py) ---
+stage2:
+  # Simulation Settings (NonlocalProtocol main_parallel.py)
+  compensate_per_mu: True
+  B_max_stage2: null
+
+  # Transport Gap Extraction (tgp.two.extract_gap via paper_figures.py:97-99)
+  median_size: 2               # Silent default in tgp/two.py:324 (2D (2,2) median filter across [bias, B])
+  gauss_sigma: [0.0, 0.0]      # Silent default in tgp/two.py:325
+  gap_threshold_factor:        # paper_figures.py:92 passes 0.05 across all paper figures
+    0.0: 0.05
+    0.1: 0.05
+    0.378: 0.05
+    0.645: 0.05
+    0.872: 0.05
+    0.91: 0.05
+    1.2: 0.05
+  noise_threshold: 0.0         # Silent default in tgp/two.py:328 (paper_figures.py omits it; yield_analysis.py uses 1e-4)
+  upper_conductance_threshold: null  # Silent default float("inf") in tgp/two.py:327
+  max_gap_mode: "max_bias"     # Silent default in tgp/two.py:329
+
+  # Zero-Bias Peak Detection (tgp.two.zbp_dataset_derivative via paper_figures.py:100-105)
+  bias_window: 0.010           # Silent default 10e-3 meV (10 ueV) in tgp/two.py:76
+  derivative_threshold: 100.0  # Silent default (2*0.5/0.05^2 * 1/4 = 100.0) in tgp/two.py:74
+  polyorder: 2                 # Silent default in tgp/two.py:77
+  average_over_cutter: True    # paper_figures.py:89 (note: yield_analysis.py & PRL130_207001 use False)
+  zbp_cutter_fraction_th: 0.60 # zbp_probability_threshold = 0.6 in paper_figures.py:90
+
+  # Pixel-Level Gap Filtering (tgp.two.set_gap_threshold via paper_figures.py:108)
+  threshold_low: 0.010         # Silent default 10e-3 meV (10 ueV) in tgp/two.py:382
+  threshold_high: 0.070        # paper_figures.py:91 (70e-3 meV; Device B uses 0.100; yield_analysis.py uses 0.067)
+
+  # Cluster Scoring & Filtering (tgp.two.cluster_and_score via paper_figures.py:110-116)
+  min_cluster_size: 7          # paper_figures.py:88
+  optics_xi: 0.05              # Silent default in tgp/two.py:814
+  optics_max_eps: 2            # Silent default in tgp/two.py:815
+  optics_min_samples: 3        # Silent default in tgp/two.py:816
+  boundary_variance: 3         # Silent default in tgp/two.py:817 (also hardcoded to 3 on rescore at tgp/two.py:937)
+  cluster_gap_threshold: null  # paper_figures.py:93 passes None (note: tgp/two.py:899 has a 1000x due to muEv)
+  cluster_volume_threshold: null  # paper_figures.py:94 passes None
+  gapless_boundary_th: null    # paper_figures.py:95 passes None (yield_analysis.py & PRL130_207001 use 0.60)
+  cutter_overlap_th: 0.50      # Silent default cluster_ncutter_threshold = 0.5 in tgp/two.py:821

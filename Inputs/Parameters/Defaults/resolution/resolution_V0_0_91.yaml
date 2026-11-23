@@ -1,0 +1,7 @@
+# Disorder-dependent resolution default for V0 = 0.91 meV
+# Grounded in Archive/Tdis_V0_0_91.yaml & six_micron_analysis/V0_0_91 (225 x 70 = 15,750 px)
+
+default: "resolution/resolution_default.yaml"
+
+mu_min: 0.0
+mu_max: 4.5

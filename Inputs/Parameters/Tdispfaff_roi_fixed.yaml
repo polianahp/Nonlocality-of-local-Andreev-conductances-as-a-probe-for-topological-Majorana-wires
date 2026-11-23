@@ -27,7 +27,7 @@ simulation:
     calibrate_cutters: True
 
   resolution:
-    default: "resolution/resolution_default.yaml"
+    default: "resolution/resolution_V0_1_2.yaml"
     mu_min: 1.5
     mu_max: 3.5
     Vz_min: 0.4

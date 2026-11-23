@@ -1,0 +1,7 @@
+# Disorder-dependent resolution default for V0 = 0.378 meV
+# Grounded in Disorder_Realizations/V0_0_378 & Archive/Tdis_V0_0_378.yaml (200 x 70 = 14,000 px)
+
+default: "resolution/resolution_default.yaml"
+
+mu_min: -2.0
+mu_max: 2.0
