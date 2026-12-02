@@ -4,7 +4,7 @@
 #SBATCH -N 1                            # Number of nodes (single node parallel pool)
 #SBATCH -n 1                            # Number of tasks
 #SBATCH -c 256                          # Cores per task (256 cores on Harpers Ferry AMD EPYC node)
-#SBATCH -t 06:00:00                     # Time limit (6 hours; ~1.3-1.6 hr expected on 255 workers)
+#SBATCH -t 03:00:00                     # Time limit (3 hours; ~1.3-1.6 hr expected on 255 workers)
 #SBATCH -p day_3gb                      # Partition (day_3gb: 1 day limit, 3GB RAM/core)
 #SBATCH -o cal_mt_V0_0_645_05_%j.out      # Standard output log
 #SBATCH -e cal_mt_V0_0_645_05_%j.err      # Standard error log

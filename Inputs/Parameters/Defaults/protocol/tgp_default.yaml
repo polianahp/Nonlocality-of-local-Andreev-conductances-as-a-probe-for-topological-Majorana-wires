@@ -45,6 +45,8 @@ stage2:
   B_max_stage2: null           # Upper B truncation bound (if null, inferred from ROI1)
   
   # Transport Gap Extraction (tgp.two.extract_gap)
+  median_size: 2               # 2D (2,2) median filter across [bias, B] (tgp/two.py:324)
+  gauss_sigma: [0.0, 0.0]      # Gaussian smoothing sigma (tgp/two.py:325)
   gap_threshold_factor:        # G_th = factor * max(G_NL), keyed by disorder amplitude V0 (meV)
     0.0: 0.001
     0.1: 0.01

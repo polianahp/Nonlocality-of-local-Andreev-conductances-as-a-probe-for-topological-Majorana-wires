@@ -35,7 +35,7 @@ fi
 
 export PYTHONPATH=".:$PYTHONPATH"
 
-# Thread Pinning: 1 thread per worker to prevent CPU oversubscription across 256 cores
+# thread per worker to prevent CPU oversubscription across cores
 export OMP_NUM_THREADS=1
 export MKL_NUM_THREADS=1
 export OPENBLAS_NUM_THREADS=1

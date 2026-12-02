@@ -28,7 +28,7 @@ import scipy.sparse.linalg as sla
 import sys
 from typing import Any, Dict, Tuple, List, Optional
 import xarray as xr
-from omegaconf import OmegaConf, DictConfig
+from omegaconf import OmegaConf, DictConfig, ListConfig
 from src.parameter_handler import ConfigManager, SimulationState
 
 
@@ -439,7 +439,7 @@ def worker_pfaffian_step(iter_data: Tuple, config: Any, state: SimulationState) 
 
 
 def _resolve_gap_threshold_factor(v0: float, cfg_val: Any) -> float:
-    """Resolve Stage 2 gap_threshold_factor strictly from disorder amplitude V0."""
+    """Resolve Stage 2 gap_threshold_factor  from disorder amplitude V0."""
     if isinstance(cfg_val, (int, float)):
         return float(cfg_val)
     if isinstance(cfg_val, (dict, DictConfig)):
@@ -614,7 +614,7 @@ if __name__ == "__main__":
         noise_th = float(tgp2_cfg.noise_threshold)
         median_sz = tgp2_cfg.median_size
         gauss_sig = tgp2_cfg.gauss_sigma
-        if isinstance(gauss_sig, (list, tuple)):
+        if isinstance(gauss_sig, (list, tuple, ListConfig)):
             gauss_sig = tuple(float(s) for s in gauss_sig)
         else:
             gauss_sig = (float(gauss_sig), float(gauss_sig))

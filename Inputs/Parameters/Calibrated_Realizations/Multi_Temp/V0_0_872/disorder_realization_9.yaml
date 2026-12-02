@@ -33,8 +33,8 @@ simulation:
 calculation_includes:
   spectra: True
   localization: True
-  barrier_sweep: True
-  tgp_stage1: True
+  barrier_sweep: False
+  tgp_stage1: False
   tgp_stage2: True
   stage2_fullgrid: True
   pfaffian: True
