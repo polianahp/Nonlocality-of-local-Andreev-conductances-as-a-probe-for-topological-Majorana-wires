@@ -29,7 +29,11 @@ import sys
 from typing import Any, Dict, Tuple, List, Optional
 import xarray as xr
 from omegaconf import OmegaConf, DictConfig, ListConfig
-from src.parameter_handler import ConfigManager, SimulationState
+from src.parameter_handler import (
+    ConfigManager,
+    SimulationState,
+    resolve_gap_threshold_factor,
+)
 
 
 # =============================================================================
@@ -438,26 +442,7 @@ def worker_pfaffian_step(iter_data: Tuple, config: Any, state: SimulationState) 
     return {"i": i, "mu": mu, "vz": vz, "pfaffian_invariant": int(round(pfaff_val))}
 
 
-def _resolve_gap_threshold_factor(v0: float, cfg_val: Any) -> float:
-    """Resolve Stage 2 gap_threshold_factor  from disorder amplitude V0."""
-    if isinstance(cfg_val, (int, float)):
-        return float(cfg_val)
-    if isinstance(cfg_val, (dict, DictConfig)):
-        for key, factor in cfg_val.items():
-            if math.isclose(float(key), float(v0), abs_tol=1e-6):
-                return float(factor)
-        raise ValueError(
-            f"No gap_threshold_factor configured for disorder V0={v0}. "
-            f"Configured keys: {list(cfg_val.keys())}"
-        )
-    raise TypeError(
-        f"Expected float or mapping for gap_threshold_factor, got {type(cfg_val).__name__}"
-    )
 
-
-# =============================================================================
-# MAIN EXECUTION
-# =============================================================================
 
 if __name__ == "__main__":
     t_start = time.perf_counter()
@@ -477,6 +462,8 @@ if __name__ == "__main__":
                 f"Configuration file not found at '{config_path}' or '{candidate}'"
             )
 
+    # Runs full preflight ConfigManager.validate(config) immediately after load,
+    # before cutter calibration (SimulationState) or output directory creation.
     config = ConfigManager.initialize(str(config_path), cli_args=cli_args)
     config.config_path = config_path 
 
@@ -610,14 +597,18 @@ if __name__ == "__main__":
             if tgp2_cfg.upper_conductance_threshold is None
             else float(tgp2_cfg.upper_conductance_threshold)
         )
-        gap_factor = _resolve_gap_threshold_factor(state.V0, tgp2_cfg.gap_threshold_factor)
+        gap_factor = resolve_gap_threshold_factor(state.V0, tgp2_cfg.gap_threshold_factor)
         noise_th = float(tgp2_cfg.noise_threshold)
-        median_sz = tgp2_cfg.median_size
-        gauss_sig = tgp2_cfg.gauss_sigma
-        if isinstance(gauss_sig, (list, tuple, ListConfig)):
-            gauss_sig = tuple(float(s) for s in gauss_sig)
-        else:
-            gauss_sig = (float(gauss_sig), float(gauss_sig))
+        median_sz = (
+            tuple(int(s) for s in tgp2_cfg.median_size)
+            if isinstance(tgp2_cfg.median_size, ListConfig)
+            else int(tgp2_cfg.median_size)
+        )
+        gauss_sig = (
+            tuple(float(s) for s in tgp2_cfg.gauss_sigma)
+            if isinstance(tgp2_cfg.gauss_sigma, (list, tuple, ListConfig))
+            else float(tgp2_cfg.gauss_sigma)
+        )
 
         # Call Microsoft tgp.two.extract_gap directly (2D [bias, B] median filter + 2D slice-max threshold)
         ds_for_gap = ds_s2.rename({"zeeman_field": "B", "chemical_potential": "V"})
